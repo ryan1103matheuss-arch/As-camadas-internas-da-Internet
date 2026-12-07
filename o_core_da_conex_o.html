@@ -1,0 +1,1089 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>O Core da Conexão — Exploração 3D de Redes</title>
+  
+  <!-- Tailwind CSS -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  
+  <!-- Three.js r128 -->
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+  
+  <!-- Google Fonts: Inter & JetBrains Mono -->
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet">
+
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['Inter', 'sans-serif'],
+            mono: ['JetBrains Mono', 'monospace'],
+          },
+          colors: {
+            salmon: {
+              50: '#FFF6F4',
+              100: '#FFEBE6',
+              200: '#FFD5CC',
+              300: '#FFA07A', // Light Salmon
+              400: '#FA8072', // Salmon Principal
+              500: '#E86354',
+              600: '#CC4B3C',
+            },
+            slate: {
+              850: '#1E293B',
+            }
+          },
+          boxShadow: {
+            'salmon-glow': '0 10px 40px -10px rgba(250, 128, 114, 0.35)',
+            'glass': '0 8px 32px 0 rgba(30, 41, 59, 0.06)',
+          }
+        }
+      }
+    }
+  </script>
+
+  <style>
+    * {
+      box-sizing: border-box;
+      -webkit-tap-highlight-color: transparent;
+    }
+
+    body {
+      margin: 0;
+      padding: 0;
+      background-color: #FAFAFA;
+      color: #1E293B;
+      overflow-x: hidden;
+      font-family: 'Inter', sans-serif;
+    }
+
+    /* Fundo gradiente sutil e orgânico */
+    .ambient-bg {
+      background: radial-gradient(circle at 50% 45%, #FFF5F2 0%, #F4F5F7 55%, #ECEEF2 100%);
+    }
+
+    /* Glassmorphism claro e refinado */
+    .glass-panel {
+      background: rgba(255, 255, 255, 0.78);
+      backdrop-filter: blur(16px);
+      -webkit-backdrop-filter: blur(16px);
+      border: 1px solid rgba(255, 255, 255, 0.9);
+      box-shadow: 0 12px 36px rgba(30, 41, 59, 0.07), 0 1px 3px rgba(250, 128, 114, 0.12);
+    }
+
+    .glass-pill {
+      background: rgba(255, 255, 255, 0.85);
+      backdrop-filter: blur(12px);
+      -webkit-backdrop-filter: blur(12px);
+      border: 1px solid rgba(250, 128, 114, 0.25);
+    }
+
+    /* Canvas 3D responsivo */
+    #canvas-container {
+      position: fixed;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      z-index: 1;
+      cursor: grab;
+      touch-action: none;
+    }
+
+    #canvas-container:active {
+      cursor: grabbing;
+    }
+
+    /* Animações suaves para os cards */
+    .panel-transition {
+      transition: all 0.45s cubic-bezier(0.16, 1, 0.3, 1);
+    }
+
+    @keyframes pulseRing {
+      0% { transform: scale(0.95); opacity: 0.7; }
+      50% { transform: scale(1.08); opacity: 0.25; }
+      100% { transform: scale(0.95); opacity: 0.7; }
+    }
+
+    .pulse-ring {
+      animation: pulseRing 3s infinite ease-in-out;
+    }
+
+    /* Custom Scrollbar discreta para conteúdo interno */
+    ::-webkit-scrollbar {
+      width: 6px;
+      height: 6px;
+    }
+    ::-webkit-scrollbar-track {
+      background: transparent;
+    }
+    ::-webkit-scrollbar-thumb {
+      background: rgba(250, 128, 114, 0.35);
+      border-radius: 9999px;
+    }
+    ::-webkit-scrollbar-thumb:hover {
+      background: rgba(250, 128, 114, 0.6);
+    }
+  </style>
+</head>
+<body class="ambient-bg min-h-screen flex flex-col justify-between selection:bg-salmon-200 selection:text-slate-900">
+
+  <!-- Container WebGL / Three.js -->
+  <div id="canvas-container" aria-label="Esfera Interativa 3D de Redes de Computadores"></div>
+
+  <!-- Camada de Interface Flutuante (UI Layer) -->
+  <div class="relative z-10 pointer-events-none min-h-screen flex flex-col justify-between p-4 sm:p-6 lg:p-8">
+    
+    <!-- Cabeçalho Minimalista & Indicador de Profundidade -->
+    <header class="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 w-full max-w-7xl mx-auto">
+      <!-- Marca / Título da Experiência -->
+      <div class="pointer-events-auto glass-pill px-4 py-2.5 rounded-2xl flex items-center gap-3 shadow-sm">
+        <div class="relative flex items-center justify-center w-8 h-8 rounded-xl bg-gradient-to-br from-salmon-400 to-salmon-300 text-white shadow-salmon-glow">
+          <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+            <circle cx="12" cy="12" r="3"></circle>
+            <path d="M12 2v4m0 12v4M4.93 4.93l2.83 2.83m8.48 8.48l2.83 2.83M2 12h4m12 0h4M4.93 19.07l2.83-2.83m8.48-8.48l2.83-2.83"></path>
+          </svg>
+        </div>
+        <div>
+          <h1 class="text-sm sm:text-base font-bold tracking-tight text-slate-850 leading-none">O Core da Conexão</h1>
+          <p class="text-[11px] font-mono text-salmon-500 mt-0.5">Arquitetura de Redes • Imersão 3D</p>
+        </div>
+      </div>
+
+      <!-- Indicador de Profundidade (0/4 até o Núcleo) e Botão Reset -->
+      <div class="pointer-events-auto flex items-center gap-2 sm:gap-3 self-end sm:self-auto">
+        <div class="glass-pill px-3.5 py-2 rounded-2xl flex items-center gap-3">
+          <span class="text-xs font-medium text-slate-500 hidden md:inline">Profundidade:</span>
+          <div class="flex items-center gap-1.5" id="depth-dots">
+            <button onclick="setLayer(0)" class="depth-dot w-2.5 h-2.5 rounded-full bg-salmon-400 transition-all duration-300" title="Nível 0: Esfera Fechada"></button>
+            <button onclick="setLayer(1)" class="depth-dot w-2.5 h-2.5 rounded-full bg-slate-300 hover:bg-salmon-300 transition-all duration-300" title="Nível 1: Camada Física"></button>
+            <button onclick="setLayer(2)" class="depth-dot w-2.5 h-2.5 rounded-full bg-slate-300 hover:bg-salmon-300 transition-all duration-300" title="Nível 2: Enlace & Roteamento"></button>
+            <button onclick="setLayer(3)" class="depth-dot w-2.5 h-2.5 rounded-full bg-slate-300 hover:bg-salmon-300 transition-all duration-300" title="Nível 3: Transporte & Aplicação"></button>
+            <button onclick="setLayer(4)" class="depth-dot w-2.5 h-2.5 rounded-full bg-slate-300 hover:bg-salmon-300 transition-all duration-300" title="Nível 4: O Núcleo Central"></button>
+          </div>
+          <span id="depth-counter" class="font-mono text-xs font-semibold text-slate-850 bg-salmon-100 text-salmon-600 px-2 py-0.5 rounded-lg">0/4</span>
+        </div>
+
+        <button id="btn-reset" onclick="setLayer(0)" class="hidden glass-pill hover:bg-white text-slate-700 hover:text-salmon-500 px-3.5 py-2 rounded-2xl text-xs font-semibold transition-all duration-200 flex items-center gap-1.5 shadow-sm active:scale-95" title="Fechar esfera">
+          <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15" />
+          </svg>
+          <span>Fechar Esfera</span>
+        </button>
+
+        <button onclick="toggleContactModal(true)" class="glass-pill hover:bg-salmon-400 hover:text-white hover:border-salmon-400 text-slate-800 px-3.5 py-2 rounded-2xl text-xs font-semibold transition-all duration-200 flex items-center gap-1.5 shadow-sm active:scale-95">
+          <span class="w-2 h-2 rounded-full bg-salmon-400 animate-pulse"></span>
+          <span>Contato</span>
+        </button>
+      </div>
+    </header>
+
+    <!-- Área Central & Painel Informativo Dinâmico -->
+    <main class="w-full max-w-7xl mx-auto my-auto flex flex-col lg:flex-row items-center lg:items-end justify-between gap-6 py-4">
+      
+      <!-- Prompt Flutuante Inicial (Estado 0) -->
+      <div id="intro-overlay" class="pointer-events-auto mx-auto lg:mx-0 max-w-md text-center lg:text-left glass-panel p-6 sm:p-7 rounded-3xl panel-transition">
+        <div class="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-salmon-100/90 text-salmon-600 text-xs font-semibold mb-3">
+          <span class="w-1.5 h-1.5 rounded-full bg-salmon-500"></span>
+          <span>Sistema Fechado • Nível 0</span>
+        </div>
+        <h2 class="text-2xl sm:text-3xl font-extrabold text-slate-850 tracking-tight leading-tight">
+          Explore a anatomia invisível da <span class="text-transparent bg-clip-text bg-gradient-to-r from-salmon-500 to-salmon-300">Internet</span>.
+        </h2>
+        <p class="text-sm text-slate-600 mt-3 leading-relaxed">
+          Clique diretamente na <strong>esfera 3D</strong> ao centro (ou use os controles abaixo) para abrir suas camadas concêntricas e mergulhar dos sinais físicos até o núcleo global de segurança.
+        </p>
+        <div class="mt-5 flex flex-wrap items-center justify-center lg:justify-start gap-3">
+          <button onclick="nextLayer()" class="px-5 py-3 rounded-2xl bg-gradient-to-r from-salmon-400 to-salmon-300 hover:from-salmon-500 hover:to-salmon-400 text-white font-semibold text-sm shadow-salmon-glow transition-all duration-200 flex items-center gap-2 active:scale-95">
+            <span>Abrir Primeira Camada</span>
+            <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M13 7l5 5m0 0l-5 5m5-5H6" />
+            </svg>
+          </button>
+          <span class="text-xs text-slate-400 font-mono">Arraste para girar • Clique para abrir</span>
+        </div>
+      </div>
+
+      <!-- Painel Técnico da Camada Aberta (Níveis 1 a 4) -->
+      <div id="layer-panel" class="hidden pointer-events-auto w-full lg:w-[440px] ml-auto glass-panel p-5 sm:p-6 rounded-3xl panel-transition max-h-[68vh] lg:max-h-[74vh] flex flex-col">
+        <!-- Cabeçalho da Camada -->
+        <div class="flex items-start justify-between gap-3 border-b border-slate-200/70 pb-3.5">
+          <div>
+            <div class="flex items-center gap-2">
+              <span id="layer-badge" class="px-2.5 py-0.5 rounded-full bg-salmon-100 text-salmon-600 font-mono text-[11px] font-bold uppercase tracking-wider">Camada 01</span>
+              <span id="layer-osi-tag" class="text-[11px] font-mono text-slate-400">Modelo OSI • Nível 1</span>
+            </div>
+            <h2 id="layer-title" class="text-xl sm:text-2xl font-extrabold text-slate-850 mt-1.5 tracking-tight">Camada Física & Meios</h2>
+          </div>
+          <div id="layer-icon-box" class="w-10 h-10 rounded-2xl bg-salmon-50 border border-salmon-200/60 flex items-center justify-center text-salmon-500 shrink-0">
+            <!-- Ícone dinâmico -->
+          </div>
+        </div>
+
+        <!-- Descrição Principal -->
+        <p id="layer-desc" class="text-xs sm:text-sm text-slate-600 mt-3 leading-relaxed">
+          Descrição da camada...
+        </p>
+
+        <!-- Tópicos Interativos (Pills clicáveis) -->
+        <div class="mt-4">
+          <span class="text-[11px] font-mono uppercase tracking-wider text-slate-400 font-semibold">Selecione um módulo técnico:</span>
+          <div id="topic-pills" class="flex flex-wrap gap-1.5 mt-2">
+            <!-- Botões gerados via JS -->
+          </div>
+        </div>
+
+        <!-- Card de Detalhe Técnico do Tópico Selecionado -->
+        <div id="topic-detail-card" class="mt-3.5 p-3.5 rounded-2xl bg-white/85 border border-salmon-200/70 shadow-sm overflow-y-auto flex-1">
+          <div class="flex items-center justify-between gap-2">
+            <h3 id="topic-title" class="text-sm font-bold text-slate-850">Fibra Óptica</h3>
+            <span id="topic-spec" class="font-mono text-[10px] px-2 py-0.5 rounded-md bg-slate-100 text-slate-600">Pulsos de Luz • THz</span>
+          </div>
+          <p id="topic-text" class="text-xs text-slate-600 mt-1.5 leading-relaxed">
+            Detalhes técnicos aqui...
+          </p>
+          <div id="topic-metrics" class="mt-2.5 pt-2 border-t border-slate-100 flex items-center justify-between text-[11px] font-mono text-salmon-600">
+            <!-- Métrica/Protocolo -->
+          </div>
+        </div>
+
+        <!-- Controles de Navegação entre Camadas -->
+        <div class="mt-4 pt-3 border-t border-slate-200/70 flex items-center justify-between gap-2">
+          <button id="btn-prev" onclick="prevLayer()" class="px-3.5 py-2.5 rounded-xl bg-white hover:bg-slate-50 border border-slate-200 text-slate-700 text-xs font-semibold transition-all flex items-center gap-1.5 active:scale-95">
+            <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M15 19l-7-7 7-7" />
+            </svg>
+            <span>Camada Anterior</span>
+          </button>
+
+          <button id="btn-next" onclick="nextLayer()" class="px-4 py-2.5 rounded-xl bg-gradient-to-r from-salmon-400 to-salmon-300 hover:from-salmon-500 hover:to-salmon-400 text-white text-xs font-semibold shadow-salmon-glow transition-all flex items-center gap-1.5 active:scale-95">
+            <span id="btn-next-label">Aprofundar Camada</span>
+            <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M9 5l7 7-7 7" />
+            </svg>
+          </button>
+        </div>
+      </div>
+
+    </main>
+
+    <!-- Rodapé Integrado com Chamada de Contato -->
+    <footer class="w-full max-w-7xl mx-auto pt-2">
+      <div class="pointer-events-auto glass-panel px-4 py-3 sm:px-6 sm:py-3.5 rounded-2xl sm:rounded-3xl flex flex-col md:flex-row items-center justify-between gap-3">
+        <div class="flex items-center gap-2.5 text-center md:text-left">
+          <span class="hidden sm:flex w-2.5 h-2.5 rounded-full bg-salmon-400 shrink-0"></span>
+          <p class="text-xs sm:text-sm font-semibold text-slate-850">
+            Gostou desse estilo? <span class="text-salmon-500">Entre em contato comigo!</span>
+          </p>
+        </div>
+
+        <div class="flex flex-wrap items-center justify-center gap-2">
+          <!-- Botão E-mail Direto -->
+          <a href="mailto:ryan1103matheuss@gmail.com" class="px-3.5 py-2 rounded-xl bg-salmon-50 hover:bg-salmon-100 border border-salmon-200 text-salmon-600 text-xs font-semibold transition-all flex items-center gap-1.5 active:scale-95">
+            <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M3 8l7.89 5.26a2 2 0 002.22 0L21 8M5 19h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v10a2 2 0 002 2z" />
+            </svg>
+            <span class="hidden sm:inline">ryan1103matheuss@gmail.com</span>
+            <span class="sm:hidden">E-mail</span>
+          </a>
+
+          <!-- Botão Copiar E-mail -->
+          <button onclick="copyEmail()" id="btn-copy-email" class="px-3 py-2 rounded-xl bg-white hover:bg-slate-50 border border-slate-200 text-slate-700 text-xs font-medium transition-all flex items-center gap-1.5 active:scale-95" title="Copiar endereço de e-mail">
+            <svg class="w-3.5 h-3.5 text-slate-500" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M8 16H6a2 2 0 01-2-2V6a2 2 0 012-2h8a2 2 0 012 2v2m-6 12h8a2 2 0 002-2v-8a2 2 0 00-2-2h-8a2 2 0 00-2 2v8a2 2 0 002 2z" />
+            </svg>
+            <span id="copy-label">Copiar</span>
+          </button>
+
+          <!-- Botão LinkedIn -->
+          <a href="https://www.linkedin.com/in/ryan-matheus-s-nogueira-aa0725360/" target="_blank" rel="noopener noreferrer" class="px-4 py-2 rounded-xl bg-slate-850 hover:bg-slate-800 text-white text-xs font-semibold transition-all flex items-center gap-1.5 shadow-sm active:scale-95">
+            <svg class="w-3.5 h-3.5 fill-current" viewBox="0 0 24 24">
+              <path d="M19 3a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h14m-.5 15.5v-5.3a3.26 3.26 0 0 0-3.26-3.26c-.85 0-1.84.52-2.28 1.3v-1.11h-2.79v8.37h2.79v-4.93c0-.77.62-1.4 1.39-1.4a1.4 1.4 0 0 1 1.4 1.4v4.93h2.75M6.88 8.56a1.68 1.68 0 0 0 1.68-1.68c0-.93-.75-1.69-1.68-1.69a1.69 1.69 0 0 0-1.69 1.69c0 .93.76 1.68 1.69 1.68m1.39 9.94v-8.37H5.5v8.37h2.77z"/>
+            </svg>
+            <span>LinkedIn</span>
+          </a>
+        </div>
+      </div>
+    </footer>
+  </div>
+
+  <!-- Modal Elegante de Contato (Acionado pelo botão superior ou ao concluir o Núcleo) -->
+  <div id="contact-modal" class="fixed inset-0 z-50 hidden items-center justify-center p-4 bg-slate-900/30 backdrop-blur-sm transition-opacity">
+    <div class="glass-panel bg-white/95 max-w-md w-full p-6 sm:p-7 rounded-3xl shadow-2xl border border-salmon-200 relative transform transition-all">
+      <button onclick="toggleContactModal(false)" class="absolute top-4 right-4 w-8 h-8 rounded-full bg-slate-100 hover:bg-salmon-100 text-slate-500 hover:text-salmon-600 flex items-center justify-center transition-colors" aria-label="Fechar modal">
+        <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+          <path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12" />
+        </svg>
+      </button>
+
+      <div class="w-12 h-12 rounded-2xl bg-gradient-to-br from-salmon-400 to-salmon-300 text-white flex items-center justify-center shadow-salmon-glow mb-4">
+        <svg class="w-6 h-6" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+          <path stroke-linecap="round" stroke-linejoin="round" d="M8 12h.01M12 12h.01M16 12h.01M21 12c0 4.418-4.03 8-9 8a9.863 9.863 0 01-4.255-.949L3 20l1.395-3.72C3.512 15.042 3 13.574 3 12c0-4.418 4.03-8 9-8s9 3.582 9 8z" />
+        </svg>
+      </div>
+
+      <h3 class="text-xl font-extrabold text-slate-850 tracking-tight">Gostou desse estilo? Entre em contato comigo!</h3>
+      <p class="text-sm text-slate-600 mt-2 leading-relaxed">
+        Vamos conversar sobre redes de computadores, infraestrutura, desenvolvimento web interativo ou novos projetos.
+      </p>
+
+      <div class="mt-5 space-y-3">
+        <!-- Card E-mail -->
+        <div class="p-3.5 rounded-2xl bg-salmon-50/70 border border-salmon-200/80 flex items-center justify-between gap-2">
+          <div class="min-w-0">
+            <span class="text-[10px] font-mono uppercase tracking-wider text-salmon-500 font-bold block">E-mail Direto</span>
+            <a href="mailto:ryan1103matheuss@gmail.com" class="text-xs sm:text-sm font-semibold text-slate-850 hover:text-salmon-600 truncate block">
+              ryan1103matheuss@gmail.com
+            </a>
+          </div>
+          <div class="flex items-center gap-1.5 shrink-0">
+            <button onclick="copyEmail()" class="px-2.5 py-1.5 rounded-xl bg-white hover:bg-salmon-100 border border-salmon-200 text-salmon-600 text-xs font-semibold transition-all">
+              Copiar
+            </button>
+            <a href="mailto:ryan1103matheuss@gmail.com" class="px-3 py-1.5 rounded-xl bg-salmon-400 hover:bg-salmon-500 text-white text-xs font-semibold transition-all">
+              Enviar
+            </a>
+          </div>
+        </div>
+
+        <!-- Card LinkedIn -->
+        <a href="https://www.linkedin.com/in/ryan-matheus-s-nogueira-aa0725360/" target="_blank" rel="noopener noreferrer" class="p-3.5 rounded-2xl bg-slate-850 hover:bg-slate-800 text-white flex items-center justify-between transition-all group">
+          <div class="flex items-center gap-3">
+            <div class="w-9 h-9 rounded-xl bg-white/10 flex items-center justify-center">
+              <svg class="w-5 h-5 fill-current" viewBox="0 0 24 24">
+                <path d="M19 3a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h14m-.5 15.5v-5.3a3.26 3.26 0 0 0-3.26-3.26c-.85 0-1.84.52-2.28 1.3v-1.11h-2.79v8.37h2.79v-4.93c0-.77.62-1.4 1.39-1.4a1.4 1.4 0 0 1 1.4 1.4v4.93h2.75M6.88 8.56a1.68 1.68 0 0 0 1.68-1.68c0-.93-.75-1.69-1.68-1.69a1.69 1.69 0 0 0-1.69 1.69c0 .93.76 1.68 1.69 1.68m1.39 9.94v-8.37H5.5v8.37h2.77z"/>
+              </svg>
+            </div>
+            <div>
+              <span class="text-[10px] font-mono uppercase tracking-wider text-salmon-300 block">Perfil Profissional</span>
+              <span class="text-sm font-bold">Conectar no LinkedIn</span>
+            </div>
+          </div>
+          <svg class="w-4 h-4 text-slate-400 group-hover:text-white group-hover:translate-x-0.5 transition-all" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M14 5l7 7m0 0l-7 7m7-7H3" />
+          </svg>
+        </a>
+      </div>
+    </div>
+  </div>
+
+  <!-- Toast de Notificação (Substitui qualquer alert) -->
+  <div id="toast-notification" class="fixed bottom-20 left-1/2 -translate-x-1/2 z-50 pointer-events-none opacity-0 translate-y-3 transition-all duration-300">
+    <div class="bg-slate-850 text-white px-4 py-2.5 rounded-2xl shadow-xl flex items-center gap-2 text-xs font-medium border border-slate-700">
+      <svg class="w-4 h-4 text-salmon-400" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24">
+        <path stroke-linecap="round" stroke-linejoin="round" d="M5 13l4 4L19 7" />
+      </svg>
+      <span id="toast-message">E-mail copiado para a área de transferência!</span>
+    </div>
+  </div>
+
+  <script>
+    /**
+     * ============================================================================
+     * 1. BASE DE CONHECIMENTO ESTRUTURADA POR CAMADAS DA ESFERA
+     * ============================================================================
+     */
+    const NETWORK_LAYERS = {
+      1: {
+        badge: "Camada 01 • Externa",
+        osiTag: "Modelo OSI • Nível 1 (Física)",
+        title: "Camada Física & Meios",
+        desc: "Onde os dados digitais deixam de ser abstração e viram fenômenos físicos: pulsos de luz, variações de tensão elétrica ou ondas eletromagnéticas viajando pelo espaço.",
+        iconSvg: `<svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M13 10V3L4 14h7v7l9-11h-7z" /></svg>`,
+        topics: [
+          {
+            name: "Fibra Óptica",
+            spec: "Pulsos de Luz • Monomodo / Multimodo",
+            text: "Transmite bits através de reflexões internas totais de luz laser ou LED dentro de um núcleo de sílica ultrapuro. Imune a interferências eletromagnéticas e essencial para cabos submarinos intercontinentais.",
+            metric: "Alcance: > 100 km sem repetidor • Latência mínima"
+          },
+          {
+            name: "Cabos UTP (Par Trançado)",
+            spec: "Sinal Elétrico • Cat6 / Cat6A / Cat8",
+            text: "Pares de fios de cobre entrelaçados para cancelar ruídos externos (crosstalk). Conecta estações de trabalho a switches locais via conectores RJ-45 com altas taxas de transferência.",
+            metric: "Padrão: IEEE 802.3 • Até 10/40 Gbps"
+          },
+          {
+            name: "Ondas de Rádio (Wi-Fi)",
+            spec: "Espectro RF • 2.4 GHz, 5 GHz & 6 GHz",
+            text: "Modulação de sinais digitais em radiofrequência utilizando técnicas como OFDM e MU-MIMO (Wi-Fi 6/7) para entregar mobilidade sem fio com alta eficiência espectral.",
+            metric: "Padrão: IEEE 802.11ax/be • Modulação QAM"
+          },
+          {
+            name: "Transmissão de Bits",
+            spec: "Codificação de Linha • 0s e 1s",
+            text: "Conversão de fluxos binários em sinais físicos sincronizados por clock (ex: Manchester, NRZ, PAM4), lidando com atenuação, ruído e largura de banda do canal.",
+            metric: "Unidade Base: Bit por segundo (bps)"
+          }
+        ]
+      },
+      2: {
+        badge: "Camada 02 • Intermediária",
+        osiTag: "Modelo OSI • Níveis 2 e 3",
+        title: "Enlace & Roteamento",
+        desc: "A inteligência de endereçamento e entrega: organiza bits em quadros locais e calcula as melhores rotas globais entre milhares de redes autônomas interconectadas.",
+        iconSvg: `<svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M9 20l-5.447-2.724A1 1 0 013 16.382V5.618a1 1 0 011.447-.894L9 7m0 13l6-3m-6 3V7m6 10l4.553 2.276A1 1 0 0021 18.382V7.618a1 1 0 00-.553-.894L15 4m0 13V4m0 0L9 7" /></svg>`,
+        topics: [
+          {
+            name: "Switches & Endereço MAC",
+            spec: "Camada 2 • IEEE 802.3 • Tabela CAM",
+            text: "Switches inspecionam o endereço físico (MAC de 48 bits) gravado na placa de rede e encaminham quadros apenas para a porta de destino, segmentando domínios de colisão e criando VLANs.",
+            metric: "Identificador: MAC Address (Hexadecimal 48-bit)"
+          },
+          {
+            name: "IPv4 & IPv6",
+            spec: "Camada 3 • Endereçamento Lógico",
+            text: "Enquanto o IPv4 usa 32 bits (~4,3 bilhões de endereços, exigindo NAT), o IPv6 expande o espaço para 128 bits, eliminando a escassez de endereços e simplificando o cabeçalho de roteamento.",
+            metric: "IPv6: 3.4 × 10³⁸ endereços únicos"
+          },
+          {
+            name: "Roteadores & Sub-redes",
+            spec: "Gateway • CIDR & Máscaras",
+            text: "Roteadores interligam redes distintas analisando o IP de destino. O CIDR (Classless Inter-Domain Routing) permite dividir blocos de rede com precisão usando prefixos como /24 ou /64.",
+            metric: "Operação: Longest Prefix Match"
+          },
+          {
+            name: "Protocolos OSPF & BGP",
+            spec: "Roteamento Dinâmico • IGP vs EGP",
+            text: "O OSPF calcula o menor caminho dentro de uma organização (Algoritmo de Dijkstra), enquanto o BGP é a espinha dorsal da Internet, trocando rotas entre Sistemas Autônomos (AS) globais.",
+            metric: "BGP-4: O protocolo que sustenta a Internet"
+          }
+        ]
+      },
+      3: {
+        badge: "Camada 03 • Profunda",
+        osiTag: "Modelo OSI • Níveis 4 a 7",
+        title: "Transporte & Aplicação",
+        desc: "Onde a comunicação ganha confiabilidade, controle de fluxo e significado para os softwares: da resolução de nomes até o carregamento instantâneo de aplicações web.",
+        iconSvg: `<svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M8 9l3 3-3 3m5 0h3M5 20h14a2 2 0 002-2V6a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z" /></svg>`,
+        topics: [
+          {
+            name: "TCP vs UDP",
+            spec: "Camada 4 • Transporte",
+            text: "O TCP garante entrega ordenada e sem perdas via Three-Way Handshake (SYN, SYN-ACK, ACK) e controle de congestionamento. O UDP prioriza velocidade bruta e baixa latência para streaming, jogos e VoIP.",
+            metric: "TCP: Confiável • UDP: Baixa Latência"
+          },
+          {
+            name: "Portas Lógicas & Sockets",
+            spec: "Multiplexação • 0 a 65535",
+            text: "As portas permitem que um único endereço IP execute dezenas de serviços simultaneamente (ex: 80 HTTP, 443 HTTPS, 22 SSH, 53 DNS), formando um Socket (IP + Porta).",
+            metric: "Total: 65.536 portas TCP/UDP"
+          },
+          {
+            name: "DNS (Sistema de Nomes)",
+            spec: "Camada 7 • Resolução Hierárquica",
+            text: "A lista telefônica distribuída da Internet: traduz domínios legíveis em endereços IP consultando servidores Root, TLD (.com, .br) e Autoritativos em milissegundos.",
+            metric: "Registros: A, AAAA, CNAME, MX, TXT"
+          },
+          {
+            name: "HTTP/HTTPS & QUIC",
+            spec: "Web Moderna • HTTP/2 & HTTP/3",
+            text: "Protocolos de transferência de hipertexto que evoluíram para multiplexação de fluxos e transporte sobre UDP (QUIC no HTTP/3), reduzindo drasticamente o tempo de conexão.",
+            metric: "Status: 200 OK • 404 Not Found"
+          }
+        ]
+      },
+      4: {
+        badge: "Nível 04 • O Core",
+        osiTag: "O Núcleo Central da Arquitetura",
+        title: "Arquitetura Global & Segurança",
+        desc: "Você alcançou o núcleo da esfera: o ponto onde blindagem criptográfica, defesa ativa e infraestrutura distribuída garantem que dados sensíveis atravessem o planeta em segurança.",
+        iconSvg: `<svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M9 12l2 2 4-4m5.618-4.016A11.955 11.955 0 0112 2.944a11.955 11.955 0 01-8.618 3.04A12.02 12.02 0 003 9c0 5.591 3.824 10.29 9 11.622 5.176-1.332 9-6.03 9-11.622 0-1.042-.133-2.052-.382-3.016z" /></svg>`,
+        topics: [
+          {
+            name: "Criptografia & TLS 1.3",
+            spec: "Confidencialidade & Integridade",
+            text: "Combina criptografia assimétrica (troca de chaves ECDHE) para autenticação e simétrica (AES-GCM / ChaCha20) para cifrar o tráfego em alta velocidade, impedindo interceptações.",
+            metric: "Handshake: 1-RTT no TLS 1.3"
+          },
+          {
+            name: "Firewalls & Zero Trust",
+            spec: "Inspeção Profunda • NGFW",
+            text: "Filtram tráfego analisando estado de conexões (Stateful) e assinatura de aplicações (DPI). Na arquitetura Zero Trust, nenhuma requisição é confiável por padrão, mesmo dentro da rede local.",
+            metric: "Princípio: Nunca confie, sempre verifique"
+          },
+          {
+            name: "VPNs & Túneis Seguros",
+            spec: "IPsec • WireGuard",
+            text: "Criam túneis criptografados ponta a ponta sobre redes públicas, encapsulando pacotes IP originais para interligar filiais corporativas ou proteger acessos remotos.",
+            metric: "Protocolos: WireGuard, IPsec, OpenVPN"
+          },
+          {
+            name: "Interconexão Global & CDN",
+            spec: "IXPs • Anycast & Edge",
+            text: "Pontos de Troca de Tráfego (IXPs) e redes CDN replicam conteúdo na borda usando roteamento Anycast, entregando dados a partir do servidor geograficamente mais próximo do usuário.",
+            metric: "Resiliência: Redundância Multi-Região"
+          }
+        ]
+      }
+    };
+
+    /**
+     * ============================================================================
+     * 2. ESTADO DA APLICAÇÃO E CONTROLE DE UI
+     * ============================================================================
+     */
+    let currentLayer = 0; // 0 = Fechada, 1 = Física, 2 = Enlace/Roteamento, 3 = Transporte/App, 4 = Núcleo
+    let currentTopicIndex = 0;
+
+    function setLayer(layerIndex) {
+      currentLayer = Math.max(0, Math.min(4, layerIndex));
+      currentTopicIndex = 0;
+      updateUI();
+    }
+
+    function nextLayer() {
+      if (currentLayer < 4) {
+        setLayer(currentLayer + 1);
+      } else {
+        toggleContactModal(true);
+      }
+    }
+
+    function prevLayer() {
+      if (currentLayer > 0) {
+        setLayer(currentLayer - 1);
+      }
+    }
+
+    function selectTopic(index) {
+      currentTopicIndex = index;
+      renderTopicDetail();
+      renderTopicPills();
+    }
+
+    function updateUI() {
+      const introOverlay = document.getElementById('intro-overlay');
+      const layerPanel = document.getElementById('layer-panel');
+      const btnReset = document.getElementById('btn-reset');
+      const depthCounter = document.getElementById('depth-counter');
+      const dots = document.querySelectorAll('.depth-dot');
+
+      // Atualiza contador e bolinhas indicadoras
+      depthCounter.textContent = `${currentLayer}/4`;
+      dots.forEach((dot, idx) => {
+        if (idx === currentLayer) {
+          dot.className = 'depth-dot w-4 h-2.5 rounded-full bg-salmon-400 transition-all duration-300 shadow-sm';
+        } else if (idx < currentLayer) {
+          dot.className = 'depth-dot w-2.5 h-2.5 rounded-full bg-salmon-300 transition-all duration-300';
+        } else {
+          dot.className = 'depth-dot w-2.5 h-2.5 rounded-full bg-slate-300 hover:bg-salmon-300 transition-all duration-300';
+        }
+      });
+
+      if (currentLayer === 0) {
+        introOverlay.classList.remove('hidden');
+        layerPanel.classList.add('hidden');
+        btnReset.classList.add('hidden');
+      } else {
+        introOverlay.classList.add('hidden');
+        layerPanel.classList.remove('hidden');
+        btnReset.classList.remove('hidden');
+
+        const data = NETWORK_LAYERS[currentLayer];
+        document.getElementById('layer-badge').textContent = data.badge;
+        document.getElementById('layer-osi-tag').textContent = data.osiTag;
+        document.getElementById('layer-title').textContent = data.title;
+        document.getElementById('layer-desc').textContent = data.desc;
+        document.getElementById('layer-icon-box').innerHTML = data.iconSvg;
+
+        // Atualiza botão próximo
+        const btnNextLabel = document.getElementById('btn-next-label');
+        if (currentLayer === 4) {
+          btnNextLabel.textContent = "Conectar com Ryan";
+        } else if (currentLayer === 3) {
+          btnNextLabel.textContent = "Revelar Núcleo Central";
+        } else {
+          btnNextLabel.textContent = "Abrir Próxima Camada";
+        }
+
+        renderTopicPills();
+        renderTopicDetail();
+      }
+    }
+
+    function renderTopicPills() {
+      const data = NETWORK_LAYERS[currentLayer];
+      if (!data) return;
+
+      const container = document.getElementById('topic-pills');
+      container.innerHTML = data.topics.map((topic, idx) => {
+        const isActive = idx === currentTopicIndex;
+        const activeClasses = isActive
+          ? 'bg-salmon-400 text-white border-salmon-400 shadow-sm font-semibold'
+          : 'bg-white/80 hover:bg-salmon-50 text-slate-700 border-slate-200 font-medium';
+        return `
+          <button onclick="selectTopic(${idx})" class="px-3 py-1.5 rounded-xl border text-xs transition-all duration-200 ${activeClasses}">
+            ${topic.name}
+          </button>
+        `;
+      }).join('');
+    }
+
+    function renderTopicDetail() {
+      const data = NETWORK_LAYERS[currentLayer];
+      if (!data) return;
+
+      const topic = data.topics[currentTopicIndex];
+      document.getElementById('topic-title').textContent = topic.name;
+      document.getElementById('topic-spec').textContent = topic.spec;
+      document.getElementById('topic-text').textContent = topic.text;
+      document.getElementById('topic-metrics').innerHTML = `
+        <span>${topic.metric}</span>
+        <span class="text-slate-400">0${currentTopicIndex + 1}/0${data.topics.length}</span>
+      `;
+    }
+
+    function toggleContactModal(show) {
+      const modal = document.getElementById('contact-modal');
+      if (show) {
+        modal.classList.remove('hidden');
+        modal.classList.add('flex');
+      } else {
+        modal.classList.add('hidden');
+        modal.classList.remove('flex');
+      }
+    }
+
+    function copyEmail() {
+      const email = "ryan1103matheuss@gmail.com";
+      const tempInput = document.createElement("input");
+      tempInput.value = email;
+      document.body.appendChild(tempInput);
+      tempInput.select();
+      try {
+        document.execCommand("copy");
+        showToast("E-mail copiado: ryan1103matheuss@gmail.com");
+        const copyLabel = document.getElementById('copy-label');
+        if (copyLabel) {
+          copyLabel.textContent = "Copiado!";
+          setTimeout(() => { copyLabel.textContent = "Copiar"; }, 2000);
+        }
+      } catch (err) {
+        showToast("Não foi possível copiar automaticamente.");
+      }
+      document.body.removeChild(tempInput);
+    }
+
+    function showToast(msg) {
+      const toast = document.getElementById('toast-notification');
+      const toastMsg = document.getElementById('toast-message');
+      toastMsg.textContent = msg;
+      toast.classList.remove('opacity-0', 'translate-y-3');
+      toast.classList.add('opacity-100', 'translate-y-0');
+
+      setTimeout(() => {
+        toast.classList.add('opacity-0', 'translate-y-3');
+        toast.classList.remove('opacity-100', 'translate-y-0');
+      }, 2800);
+    }
+
+    /**
+     * ============================================================================
+     * 3. MOTOR 3D INTERATIVO (THREE.JS) — A ESFERA MULTICAMADAS
+     * ============================================================================
+     */
+    let scene, camera, renderer, sphereGroup, raycaster, mouse;
+    let layer1Group, layer2Group, layer3Group, coreGroup, orbitParticles;
+    let shell1Top, shell1Bottom, shell2Left, shell2Right, shell3RingA, shell3RingB, coreMesh, coreHalo;
+    
+    // Controle de interação mouse/touch
+    let isDragging = false;
+    let pointerDownPos = { x: 0, y: 0 };
+    let previousPointerPos = { x: 0, y: 0 };
+    let targetRotation = { x: 0.22, y: 0.45 };
+    let currentRotation = { x: 0.22, y: 0.45 };
+    let clock = new THREE.Clock();
+
+    function init3D() {
+      const container = document.getElementById('canvas-container');
+      const width = container.clientWidth;
+      const height = container.clientHeight;
+
+      // Cena
+      scene = new THREE.Scene();
+
+      // Câmera
+      camera = new THREE.PerspectiveCamera(42, width / height, 0.1, 100);
+      updateCameraPositionForScreen(width);
+
+      // Renderizador com antialiasing e transparência
+      renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true, powerPreference: "high-performance" });
+      renderer.setSize(width, height);
+      renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+      renderer.toneMapping = THREE.ACESFilmicToneMapping;
+      renderer.toneMappingExposure = 1.15;
+      container.appendChild(renderer.domElement);
+
+      // Iluminação Estúdio Claro (Light Mode Premium)
+      const ambientLight = new THREE.AmbientLight(0xffffff, 0.85);
+      scene.add(ambientLight);
+
+      const keyLight = new THREE.DirectionalLight(0xfff5f0, 1.1);
+      keyLight.position.set(5, 7, 6);
+      scene.add(keyLight);
+
+      const salmonRimLight = new THREE.PointLight(0xFA8072, 1.4, 20);
+      salmonRimLight.position.set(-5, -3, 4);
+      scene.add(salmonRimLight);
+
+      const coolFillLight = new THREE.DirectionalLight(0xe2e8f0, 0.7);
+      coolFillLight.position.set(-6, 4, -5);
+      scene.add(coolFillLight);
+
+      // Grupo Mestre da Esfera
+      sphereGroup = new THREE.Group();
+      scene.add(sphereGroup);
+
+      // Materiais em Tons de Salmão, Branco Fosco e Grafite Metálico
+      const matOuterShell = new THREE.MeshPhysicalMaterial({
+        color: 0xFFFFFF,
+        emissive: 0xFFA07A,
+        emissiveIntensity: 0.06,
+        roughness: 0.22,
+        metalness: 0.08,
+        clearcoat: 0.8,
+        clearcoatRoughness: 0.15,
+        transparent: true,
+        opacity: 0.94,
+        side: THREE.DoubleSide
+      });
+
+      const matWireframeSalmon = new THREE.MeshBasicMaterial({
+        color: 0xFA8072,
+        wireframe: true,
+        transparent: true,
+        opacity: 0.28
+      });
+
+      const matLayer2 = new THREE.MeshPhysicalMaterial({
+        color: 0xFFA07A, // Light Salmon
+        roughness: 0.28,
+        metalness: 0.25,
+        clearcoat: 0.6,
+        transparent: true,
+        opacity: 0.92,
+        side: THREE.DoubleSide
+      });
+
+      const matLayer3Graphite = new THREE.MeshStandardMaterial({
+        color: 0x1E293B, // Grafite Escuro
+        roughness: 0.3,
+        metalness: 0.65
+      });
+
+      const matLayer3Salmon = new THREE.MeshStandardMaterial({
+        color: 0xFA8072,
+        roughness: 0.25,
+        metalness: 0.35
+      });
+
+      const matCore = new THREE.MeshPhysicalMaterial({
+        color: 0xFA8072,
+        emissive: 0xFA8072,
+        emissiveIntensity: 0.65,
+        roughness: 0.1,
+        metalness: 0.1,
+        clearcoat: 1.0
+      });
+
+      // ------------------------------------------------------------------------
+      // CAMADA 1 (EXTERNA): Hemisférios Geodésicos que se abrem verticalmente
+      // ------------------------------------------------------------------------
+      layer1Group = new THREE.Group();
+      sphereGroup.add(layer1Group);
+
+      const radius1 = 2.05;
+      // Hemisfério Superior
+      const geoTop = new THREE.SphereGeometry(radius1, 36, 20, 0, Math.PI * 2, 0, Math.PI * 0.485);
+      shell1Top = new THREE.Mesh(geoTop, matOuterShell);
+      const wireTop = new THREE.Mesh(geoTop, matWireframeSalmon);
+      wireTop.scale.setScalar(1.006);
+      shell1Top.add(wireTop);
+      layer1Group.add(shell1Top);
+
+      // Hemisfério Inferior
+      const geoBottom = new THREE.SphereGeometry(radius1, 36, 20, 0, Math.PI * 2, Math.PI * 0.515, Math.PI * 0.485);
+      shell1Bottom = new THREE.Mesh(geoBottom, matOuterShell);
+      const wireBottom = new THREE.Mesh(geoBottom, matWireframeSalmon);
+      wireBottom.scale.setScalar(1.006);
+      shell1Bottom.add(wireBottom);
+      layer1Group.add(shell1Bottom);
+
+      // Anel Equatorial fino de encaixe da Camada 1
+      const eqRingGeo = new THREE.TorusGeometry(radius1 * 1.01, 0.018, 12, 64);
+      const eqRing = new THREE.Mesh(eqRingGeo, matLayer3Salmon);
+      eqRing.rotation.x = Math.PI / 2;
+      shell1Top.add(eqRing);
+
+      // ------------------------------------------------------------------------
+      // CAMADA 2 (INTERMEDIÁRIA): Cascos Laterais em Salmão Suave (abrem no eixo X)
+      // ------------------------------------------------------------------------
+      layer2Group = new THREE.Group();
+      sphereGroup.add(layer2Group);
+
+      const radius2 = 1.56;
+      const geoLeft = new THREE.SphereGeometry(radius2, 32, 24, 0, Math.PI * 0.96, 0.15, Math.PI - 0.3);
+      shell2Left = new THREE.Mesh(geoLeft, matLayer2);
+      const wire2L = new THREE.Mesh(geoLeft, new THREE.MeshBasicMaterial({ color: 0xffffff, wireframe: true, transparent: true, opacity: 0.22 }));
+      wire2L.scale.setScalar(1.008);
+      shell2Left.add(wire2L);
+      layer2Group.add(shell2Left);
+
+      const geoRight = new THREE.SphereGeometry(radius2, 32, 24, Math.PI, Math.PI * 0.96, 0.15, Math.PI - 0.3);
+      shell2Right = new THREE.Mesh(geoRight, matLayer2);
+      const wire2R = new THREE.Mesh(geoRight, new THREE.MeshBasicMaterial({ color: 0xffffff, wireframe: true, transparent: true, opacity: 0.22 }));
+      wire2R.scale.setScalar(1.008);
+      shell2Right.add(wire2R);
+      layer2Group.add(shell2Right);
+
+      // ------------------------------------------------------------------------
+      // CAMADA 3 (PROFUNDA): Anéis Giroscópicos de Transporte & Protocolos
+      // ------------------------------------------------------------------------
+      layer3Group = new THREE.Group();
+      sphereGroup.add(layer3Group);
+
+      const ringAGeo = new THREE.TorusGeometry(1.12, 0.045, 16, 64);
+      shell3RingA = new THREE.Mesh(ringAGeo, matLayer3Graphite);
+      shell3RingA.rotation.x = Math.PI / 3;
+      layer3Group.add(shell3RingA);
+
+      const ringBGeo = new THREE.TorusGeometry(0.95, 0.035, 16, 64);
+      shell3RingB = new THREE.Mesh(ringBGeo, matLayer3Salmon);
+      shell3RingB.rotation.y = Math.PI / 3;
+      layer3Group.add(shell3RingB);
+
+      // Nós de pacotes orbitando nos anéis da camada 3
+      const nodeGeo = new THREE.SphereGeometry(0.065, 16, 16);
+      for (let i = 0; i < 6; i++) {
+        const angle = (i / 6) * Math.PI * 2;
+        const node = new THREE.Mesh(nodeGeo, i % 2 === 0 ? matLayer3Salmon : matLayer3Graphite);
+        node.position.set(Math.cos(angle) * 1.12, Math.sin(angle) * 1.12, 0);
+        shell3RingA.add(node);
+      }
+
+      // ------------------------------------------------------------------------
+      // CAMADA 4 (NÚCLEO CENTRAL): O Core da Conexão
+      // ------------------------------------------------------------------------
+      coreGroup = new THREE.Group();
+      sphereGroup.add(coreGroup);
+
+      const coreGeo = new THREE.IcosahedronGeometry(0.56, 2);
+      coreMesh = new THREE.Mesh(coreGeo, matCore);
+      coreGroup.add(coreMesh);
+
+      // Gaiola geodésica externa do núcleo
+      const coreCageGeo = new THREE.IcosahedronGeometry(0.68, 1);
+      const coreCageMat = new THREE.MeshBasicMaterial({
+        color: 0x1E293B,
+        wireframe: true,
+        transparent: true,
+        opacity: 0.45
+      });
+      const coreCage = new THREE.Mesh(coreCageGeo, coreCageMat);
+      coreMesh.add(coreCage);
+
+      // Halo translúcido pulsante
+      const haloGeo = new THREE.SphereGeometry(0.76, 24, 24);
+      const haloMat = new THREE.MeshBasicMaterial({
+        color: 0xFA8072,
+        transparent: true,
+        opacity: 0.16
+      });
+      coreHalo = new THREE.Mesh(haloGeo, haloMat);
+      coreGroup.add(coreHalo);
+
+      // ------------------------------------------------------------------------
+      // PARTÍCULAS DE DADOS AMBIENTAIS AO REDOR DA ESFERA
+      // ------------------------------------------------------------------------
+      const particlesCount = 90;
+      const posArray = new Float32Array(particlesCount * 3);
+      for (let i = 0; i < particlesCount; i++) {
+        const r = 2.6 + Math.random() * 1.8;
+        const theta = Math.random() * Math.PI * 2;
+        const phi = Math.acos(2 * Math.random() - 1);
+        posArray[i * 3] = r * Math.sin(phi) * Math.cos(theta);
+        posArray[i * 3 + 1] = r * Math.sin(phi) * Math.sin(theta);
+        posArray[i * 3 + 2] = r * Math.cos(phi);
+      }
+      const particlesGeo = new THREE.BufferGeometry();
+      particlesGeo.setAttribute('position', new THREE.BufferAttribute(posArray, 3));
+      const particlesMat = new THREE.PointsMaterial({
+        size: 0.045,
+        color: 0xFA8072,
+        transparent: true,
+        opacity: 0.55
+      });
+      orbitParticles = new THREE.Points(particlesGeo, particlesMat);
+      scene.add(orbitParticles);
+
+      // Raycaster para detectar clique direto na esfera
+      raycaster = new THREE.Raycaster();
+      mouse = new THREE.Vector2();
+
+      // Event Listeners de Interação
+      setupPointerEvents(container);
+      window.addEventListener('resize', onWindowResize);
+    }
+
+    function updateCameraPositionForScreen(width) {
+      if (!camera) return;
+      if (width < 640) {
+        // Mobile: afasta um pouco e desloca levemente para caber acima do card
+        camera.position.set(0, 0.35, 8.2);
+      } else if (width < 1024) {
+        // Tablet
+        camera.position.set(0, 0.2, 7.2);
+      } else {
+        // Desktop: desloca levemente a câmera para a direita para a esfera ficar bem balanceada à esquerda do painel
+        camera.position.set(0.85, 0.1, 6.4);
+      }
+      camera.lookAt(0, 0, 0);
+    }
+
+    function setupPointerEvents(domElement) {
+      domElement.addEventListener('pointerdown', (e) => {
+        isDragging = true;
+        pointerDownPos = { x: e.clientX, y: e.clientY };
+        previousPointerPos = { x: e.clientX, y: e.clientY };
+      });
+
+      window.addEventListener('pointermove', (e) => {
+        if (!isDragging) return;
+        const deltaX = e.clientX - previousPointerPos.x;
+        const deltaY = e.clientY - previousPointerPos.y;
+
+        targetRotation.y += deltaX * 0.007;
+        targetRotation.x += deltaY * 0.007;
+        targetRotation.x = Math.max(-1.1, Math.min(1.1, targetRotation.x));
+
+        previousPointerPos = { x: e.clientX, y: e.clientY };
+      });
+
+      domElement.addEventListener('pointerup', (e) => {
+        isDragging = false;
+        const moveDist = Math.hypot(e.clientX - pointerDownPos.x, e.clientY - pointerDownPos.y);
+        
+        // Se foi um clique limpo (sem arrastar muito), verifica interseção com a esfera
+        if (moveDist < 8) {
+          handleSphereClick(e.clientX, e.clientY);
+        }
+      });
+    }
+
+    function handleSphereClick(clientX, clientY) {
+      const rect = renderer.domElement.getBoundingClientRect();
+      mouse.x = ((clientX - rect.left) / rect.width) * 2 - 1;
+      mouse.y = -((clientY - rect.top) / rect.height) * 2 + 1;
+
+      raycaster.setFromCamera(mouse, camera);
+      const intersects = raycaster.intersectObjects(sphereGroup.children, true);
+
+      if (intersects.length > 0) {
+        if (currentLayer < 4) {
+          nextLayer();
+        } else {
+          // Pulso visual no núcleo ao clicar quando já está totalmente aberto
+          coreMesh.scale.setScalar(1.22);
+        }
+      }
+    }
+
+    function onWindowResize() {
+      const container = document.getElementById('canvas-container');
+      const width = container.clientWidth;
+      const height = container.clientHeight;
+
+      camera.aspect = width / height;
+      updateCameraPositionForScreen(width);
+      camera.updateProjectionMatrix();
+      renderer.setSize(width, height);
+    }
+
+    /**
+     * Loop de Animação 60fps com interpolação suave (Lerp) para abertura das camadas
+     */
+    function animate() {
+      requestAnimationFrame(animate);
+
+      const elapsed = clock.getElapsedTime();
+
+      // Rotação suave e contínua + resposta ao arraste do usuário
+      if (!isDragging) {
+        targetRotation.y += 0.0025;
+      }
+      currentRotation.x += (targetRotation.x - currentRotation.x) * 0.08;
+      currentRotation.y += (targetRotation.y - currentRotation.y) * 0.08;
+
+      sphereGroup.rotation.x = currentRotation.x;
+      sphereGroup.rotation.y = currentRotation.y;
+
+      // Flutuação orgânica
+      sphereGroup.position.y = Math.sin(elapsed * 1.4) * 0.08;
+
+      // ========================================================================
+      // ANIMAÇÃO DE EXPLOSÃO / ABERTURA DAS CAMADAS CONFORME currentLayer
+      // ========================================================================
+      const lerpSpeed = 0.075;
+
+      // Camada 1 (Externa): Abre quando currentLayer >= 1
+      const target1Offset = currentLayer >= 1 ? 1.45 : 0;
+      const target1Scale = currentLayer >= 1 ? 1.08 : 1.0;
+      const target1Opacity = currentLayer >= 2 ? 0.35 : 0.94;
+
+      shell1Top.position.y += (target1Offset - shell1Top.position.y) * lerpSpeed;
+      shell1Bottom.position.y += (-target1Offset - shell1Bottom.position.y) * lerpSpeed;
+      layer1Group.scale.lerp(new THREE.Vector3(target1Scale, target1Scale, target1Scale), lerpSpeed);
+      shell1Top.material.opacity += (target1Opacity - shell1Top.material.opacity) * lerpSpeed;
+
+      // Camada 2 (Intermediária): Abre lateralmente quando currentLayer >= 2
+      const target2Offset = currentLayer >= 2 ? 1.35 : 0;
+      const target2Opacity = currentLayer >= 3 ? 0.32 : 0.92;
+
+      shell2Left.position.x += (-target2Offset - shell2Left.position.x) * lerpSpeed;
+      shell2Right.position.x += (target2Offset - shell2Right.position.x) * lerpSpeed;
+      shell2Left.material.opacity += (target2Opacity - shell2Left.material.opacity) * lerpSpeed;
+
+      // Camada 3 (Profunda - Anéis Giroscópicos): Expande e acelera quando currentLayer >= 3
+      const target3Scale = currentLayer >= 3 ? 1.38 : 1.0;
+      layer3Group.scale.lerp(new THREE.Vector3(target3Scale, target3Scale, target3Scale), lerpSpeed);
+
+      const ringSpeed = currentLayer >= 3 ? 0.018 : 0.005;
+      shell3RingA.rotation.z += ringSpeed;
+      shell3RingA.rotation.x += ringSpeed * 0.5;
+      shell3RingB.rotation.z -= ringSpeed * 1.2;
+      shell3RingB.rotation.y += ringSpeed * 0.7;
+
+      // Camada 4 (Núcleo Central): Cresce, brilha e pulsa intensamente no nível 4
+      const targetCoreScale = currentLayer === 4 ? 1.35 : (currentLayer >= 2 ? 1.05 : 0.85);
+      coreMesh.scale.lerp(new THREE.Vector3(targetCoreScale, targetCoreScale, targetCoreScale), 0.09);
+      coreMesh.rotation.y -= 0.012;
+      coreMesh.rotation.x += 0.008;
+
+      const targetEmissive = currentLayer === 4 ? 1.15 : 0.55;
+      coreMesh.material.emissiveIntensity += (targetEmissive - coreMesh.material.emissiveIntensity) * 0.08;
+
+      // Pulso do Halo do Núcleo
+      const haloPulse = 1 + Math.sin(elapsed * 3.2) * (currentLayer === 4 ? 0.18 : 0.06);
+      coreHalo.scale.setScalar(haloPulse * (currentLayer === 4 ? 1.35 : 1.0));
+
+      // Rotação sutil das partículas de fundo
+      orbitParticles.rotation.y = elapsed * 0.04;
+      orbitParticles.rotation.x = Math.sin(elapsed * 0.2) * 0.1;
+
+      renderer.render(scene, camera);
+    }
+
+    // Inicializa tudo após carregamento completo da janela
+    window.onload = function () {
+      init3D();
+      updateUI();
+      animate();
+    };
+  </script>
+</body>
+</html>
